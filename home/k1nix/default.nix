@@ -17,6 +17,7 @@
     ./terminal-browser.nix
     ./herdr-reviewr.nix
     ./linear-tui.nix
+    ./multica.nix
     ./desktop
   ];
 
