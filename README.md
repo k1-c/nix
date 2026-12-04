@@ -12,7 +12,7 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 ├── hosts/                 # per-machine config
 │   ├── daiv/              #   main desktop (NVIDIA RTX 5070 Ti, Windows dual boot)
 │   ├── insomnia/          #   sub desktop (NVIDIA + Intel NPU)
-│   ├── dwarf/             #   sub desktop (Intel iGPU)
+│   ├── dwarf/             #   AI assistant host (Intel iGPU, runs aide)
 │   └── mind/              #   sub desktop (Intel iGPU + DisplayLink)
 ├── modules/               # NixOS modules (shared across hosts)
 │   └── desktop/           #   SDDM + COSMIC (default) / Plasma / Hyprland
@@ -27,7 +27,7 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 | -------- | ------------------------------------ | ------------ |
 | daiv     | i9-13900KF + NVIDIA RTX 5070 Ti      | main desktop |
 | insomnia | Intel + NVIDIA RTX 3070              | sub desktop  |
-| dwarf    | Intel + iGPU                         | sub desktop  |
+| dwarf    | Intel + iGPU                         | AI assistant (aide) |
 | mind     | Intel + iGPU (DisplayLink dock)      | sub desktop  |
 
 `daiv` notes: Intel VMD is enabled on this board (keep `vmd` in the initrd; do **not** disable VMD in BIOS or the Windows install on the other NVMe stops booting). Windows lives on a separate ESP, so it is picked from the firmware boot menu; see `hosts/daiv/default.nix` for the optional systemd-boot entry.
