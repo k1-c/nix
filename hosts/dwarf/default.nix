@@ -4,6 +4,8 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules
+    # dwarf は aide (パーソナル AI アシスタント) の専用機
+    ./aide.nix
   ];
 
   networking.hostName = "dwarf";
