@@ -1,7 +1,7 @@
-{ pkgs-unstable, ... }:
+{ pkgs, pkgs-unstable, ... }:
 
 # Optio (コーディングエージェントのオーケストレーター) の CLI をソースから作って導入する。
-# Optio Local のデーモン (`optio local up`) もこの CLI で動かす。
+# Optio Local のデーモン (`optio local up`) もこの CLI で動かし、systemd のユーザーサービスで常駐させる。
 #
 # 背景:
 #   - CLI (`@optio/cli`) は npm に公開されていない。公式もリポジトリからのビルドを案内している。
@@ -22,6 +22,15 @@
 #     $out/bin/optio は Node.js 26 で dist/optio.js を起動するラッパーにする。
 #   - pnpmConfigHook は install scripts を走らせないので、node-pty のネイティブモジュールは
 #     buildPhase で node-gyp から作る。ヘッダーは npm_config_nodedir で Nix の Node.js から取る。
+#
+# デーモン (optio-local.service):
+#   - Optio の画面で「My machine」を選んだ作業を、このマシンの claude / codex で動かす。
+#     エージェントは $SHELL のログインシェルで起動されるので、PATH などは普段のシェルと同じになる。
+#   - `optio login` を済ませたマシンでだけ動く (ConditionPathExists)。ログインしたあとは
+#     `systemctl --user start optio-local` で起動する。ログは `journalctl --user -u optio-local`。
+#   - gh のトークンをキーリングから読み、SSH の鍵を gcr のエージェントから使うので、
+#     デスクトップにログインしてから起動する (graphical-session.target)。
+#   - サービスが止まる・再起動すると、このマシンで動いている作業も止まる。
 let
   version = "0.26.10";
 
@@ -77,7 +86,30 @@ let
       runHook postInstall
     '';
   });
+
+  # エージェントは PR を gh で作る。gh は既定で active なアカウントを使うので、
+  # git の認証 (git.nix) の既定と同じアカウントのトークンを GH_TOKEN で渡す
+  optio-local-up = pkgs.writeShellScript "optio-local-up" ''
+    token=$(${pkgs.gh}/bin/gh auth token --hostname github.com --user k1-c) || exit 1
+    export GH_TOKEN="$token"
+    exec ${optio}/bin/optio local up
+  '';
 in
 {
   home.packages = [ optio ];
+
+  systemd.user.services.optio-local = {
+    Unit = {
+      Description = "Optio Local daemon";
+      ConditionPathExists = "%h/.config/optio/credentials.json";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${optio-local-up}";
+      Restart = "on-failure";
+      RestartSec = 30;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
 }
