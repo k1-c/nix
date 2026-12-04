@@ -10,6 +10,14 @@
 
   networking.hostName = "dwarf";
 
+  # 常時稼働させる (aide の cron が朝に動く)。放置でのスリープも、手動のスリープもしない
+  systemd.targets = {
+    sleep.enable = false;
+    suspend.enable = false;
+    hibernate.enable = false;
+    hybrid-sleep.enable = false;
+  };
+
   # dwarf には NVIDIA GPU が無いため hosts/insomnia 側の nvidia.nix は import しない。
   # iGPU (Intel) 経由で hardware.graphics.enable はデフォルトで有効になる。
   hardware.graphics.enable = true;
