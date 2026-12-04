@@ -18,6 +18,7 @@
     ./herdr-reviewr.nix
     ./linear-tui.nix
     ./multica.nix
+    ./optio.nix
     ./desktop
   ];
 
