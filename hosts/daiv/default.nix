@@ -6,6 +6,8 @@
     ./nvidia.nix
     ./packages.nix
     ../../modules
+    # サーバーとしても使うので、放置で勝手にサスペンドさせない。
+    ../../modules/no-idle-suspend.nix
   ];
 
   networking.hostName = "daiv";
