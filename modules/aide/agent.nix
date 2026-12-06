@@ -63,7 +63,10 @@ in
     };
 
     # Hermes の Nix パッケージは Chromium を同梱しないので nixpkgs のものを置く
-    # (Hermes は PATH 上の chromium を使う)。nodejs は npx で起動する MCP サーバー (todoist) のため
+    # (Hermes は PATH 上の chromium を使う)。nodejs は npx で起動する MCP サーバーのため。
+    # Claude Code は、aide が Claude をサブスク (Pro/Max) の利用枠で使うためのもの。Hermes の
+    # プラグインが公式の CLI を通して動かす (k1-c/aide の docs/decisions/0008)。k1nix の
+    # Claude Code と同じ flake input で、CI が毎日上げる
     agentPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       readOnly = true;
@@ -73,6 +76,7 @@ in
         pkgs.openssh
         pkgs.nodejs
         pkgs.chromium
+        inputs.nix-claude-code.packages.${pkgs.stdenv.hostPlatform.system}.default
       ];
       description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
     };
