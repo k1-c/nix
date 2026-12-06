@@ -4,14 +4,15 @@
 # daiv と共通の modules/aide/agent.nix にあり、ここには dwarf だけが持つもの
 # (常駐サービス、自動更新、Tailscale Serve) を置く。
 # aide の中身 (人格・スキル・cron) は private リポジトリ k1-c/aide の assistant/ を
-# Hermes のプロファイル "aide" として入れる (aide-update が pull して install / update する)。
+# Hermes のプロファイル "aide" として入れる (aide-update が pull し、k1-c/aide の
+# scripts/apply-profile.sh で install / update する。daiv で試すときも同じスクリプトを使う)。
 # 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
 #
 # Hermes 公式の NixOS モジュール (services.hermes-agent) は使わない。あれは「管理モード」に
 # なり、プロファイルの配布・Dashboard のパスワード設定・MCP の設定を拒むため。
 # 本体はパッケージだけを使い、systemd のユニットをここで書く。
 #
-# 秘密情報 (API キー・Deploy Key・Dashboard のサインイン) は Nix に入れない
+# 秘密情報 (Deploy Key・Dashboard のサインイン) は Nix に入れない
 # (このリポジトリは公開で、/nix/store は誰でも読める)。
 # 1Password にあり、k1-c/aide の scripts/provision-secrets.sh が手元から置く。
 #
@@ -47,7 +48,7 @@ let
   # k1-c/aide を pull し、プロファイル aide を入れる / 更新する
   update = pkgs.writeShellApplication {
     name = "aide-update";
-    runtimeInputs = agentPackages ++ [ pkgs.coreutils pkgs.systemd ];
+    runtimeInputs = agentPackages ++ [ pkgs.bash pkgs.coreutils pkgs.systemd ];
     text = ''
       repo="$HOME/aide"
       wiki="$HOME/wiki"
@@ -84,17 +85,10 @@ let
         git -C "$wiki" config pull.rebase true
       fi
 
-      if [ ! -f "${profileDir}/distribution.yaml" ]; then
-        hermes profile install "$repo/assistant" --yes
-        # 配布物のインストールでは同梱スキル (google-workspace など) が入らない
-        hermes -p ${profile} skills opt-in --sync
-        # agent wiki の規約と操作手順 (Hermes 公式のオプションスキル)
-        hermes -p ${profile} skills install official/research/llm-wiki --yes
-        hermes profile use ${profile}
-        changed=true
-      elif [ "$changed" = true ] || [ "$force" = true ]; then
-        # リポジトリの config.yaml を SSoT にするため --force-config で上書きする
-        hermes profile update ${profile} --force-config --yes
+      # 初回は install (同梱スキル・llm-wiki・プラグインの導入を含む)、2 回目からは update。
+      # 手順は k1-c/aide の scripts/apply-profile.sh にあり、daiv で試すときも同じものを流す
+      if [ ! -f "${profileDir}/distribution.yaml" ] || [ "$changed" = true ] || [ "$force" = true ]; then
+        bash "$repo/scripts/apply-profile.sh" "$repo/assistant"
         changed=true
       fi
 
