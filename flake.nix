@@ -61,7 +61,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Hermes Agent (dwarf で動かす aide の実行基盤)。hosts/dwarf/aide.nix が使う。
+    # Hermes Agent (dwarf で動かす aide の実行基盤)。modules/aide/agent.nix が使う。
     # 安定版のリリースタグに pin する (hermes update の stable チャンネルと同じもの)。
     # 更新は tag を書き換えて nix flake update hermes-agent。上流が nixos-unstable で
     # 検証しているため follows は付けない (herdr と同じ隔離方針)。

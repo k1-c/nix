@@ -1,0 +1,100 @@
+# aide (k1-c のパーソナル AI アシスタント) のエージェントを動かす土台。
+# dwarf (hosts/dwarf/aide.nix) が import する。
+#
+# ここが持つのは: Hermes Agent 本体とエージェントが使うコマンド、実行ユーザー hermes、
+# hermes から自宅 LAN への通信の遮断。
+# 常駐サービス・自動更新・Tailscale Serve は dwarf だけが持つ (hosts/dwarf/aide.nix)。
+# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md。
+{ config, lib, pkgs, inputs, ... }:
+
+let
+  cfg = config.aide;
+  user = "hermes";
+
+  # hermes から届かないようにする宛先
+  blocked4 = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" ];
+  blocked6 = [ "fc00::/7" "fe80::/10" ];
+
+  # hermes ユーザー (aide とそのブラウザ・シェル) から自宅 LAN への通信を止める。
+  # Tailscale の ACL は Tailnet の中しか守らないため。名前解決 (53) だけは通す
+  # (DNS はルーターが返す)。
+  # 先頭の 2 行は、読み込み直すときに古いテーブルを消すための定型。
+  egressRules = pkgs.writeText "aide-egress.nft" ''
+    table inet aide_egress
+    delete table inet aide_egress
+    table inet aide_egress {
+      set lan4 {
+        type ipv4_addr
+        flags interval
+        elements = { ${lib.concatStringsSep ", " blocked4} }
+      }
+      set lan6 {
+        type ipv6_addr
+        flags interval
+        elements = { ${lib.concatStringsSep ", " blocked6} }
+      }
+      chain output {
+        type filter hook output priority filter; policy accept;
+        meta skuid != "${user}" accept
+        udp dport 53 accept
+        tcp dport 53 accept
+        ip daddr @lan4 counter reject
+        ip6 daddr @lan6 counter reject
+      }
+    }
+  '';
+in
+{
+  options.aide = {
+    package = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      description = "Hermes Agent 本体 (flake input の hermes-agent)。";
+    };
+
+    # Hermes の Nix パッケージは Chromium を同梱しないので nixpkgs のものを置く
+    # (Hermes は PATH 上の chromium を使う)。nodejs は npx で起動する MCP サーバー (todoist) のため
+    agentPackages = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      readOnly = true;
+      default = [
+        cfg.package
+        pkgs.git
+        pkgs.openssh
+        pkgs.nodejs
+        pkgs.chromium
+      ];
+      description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
+    };
+  };
+
+  config = {
+    users.groups.${user} = { };
+    users.users.${user} = {
+      isNormalUser = true; # Tailscale SSH で入って対話の初回設定をするため
+      description = "aide (Hermes Agent)";
+      group = user;
+      # wheel・docker には入れない (root 相当の権限を持たせない)
+      extraGroups = [ ];
+      shell = pkgs.bash;
+      packages = cfg.agentPackages;
+      # ログインしていなくても user manager を動かす。cron の worker が
+      # systemd-run --user で使う user bus のため
+      linger = true;
+    };
+
+    systemd.services.aide-egress-guard = {
+      description = "Block the aide agent (hermes user) from reaching the home LAN";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "network-pre.target" ];
+      wants = [ "network-pre.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.nftables}/bin/nft -f ${egressRules}";
+        ExecStop = "${pkgs.nftables}/bin/nft delete table inet aide_egress";
+      };
+    };
+  };
+}

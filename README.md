@@ -15,6 +15,7 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 │   ├── dwarf/             #   AI assistant host (Intel iGPU, runs aide)
 │   └── mind/              #   sub desktop (Intel iGPU + DisplayLink)
 ├── modules/               # NixOS modules (shared across hosts)
+│   ├── aide/              #   aide agent base: Hermes, user hermes, LAN block
 │   └── desktop/           #   SDDM + COSMIC (default) / Plasma / Hyprland
 └── home/k1nix/            # home-manager (user "k1nix")
     ├── claude-code.nix    #   Claude Code + statusLine (repo / branch / Linear issue)

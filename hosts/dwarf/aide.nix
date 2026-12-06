@@ -1,7 +1,8 @@
 # aide (k1-c のパーソナル AI アシスタント) を動かす。dwarf は aide の専用機。
 #
-# ここが持つのは土台だけ: Hermes Agent 本体、実行ユーザー hermes、常駐サービス、
-# Tailscale Serve、自宅 LAN への通信の遮断。
+# ここが持つのは土台だけ。Hermes Agent 本体・実行ユーザー hermes・自宅 LAN への通信の遮断は
+# modules/aide/agent.nix にあり、ここには dwarf だけが持つもの
+# (常駐サービス、自動更新、Tailscale Serve) を置く。
 # aide の中身 (人格・スキル・cron) は private リポジトリ k1-c/aide の assistant/ を
 # Hermes のプロファイル "aide" として入れる (aide-update が pull して install / update する)。
 # 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md。
@@ -19,28 +20,18 @@
 #   ログ      journalctl -u aide-gateway -f
 #   すぐ反映  ssh hermes@dwarf aide-update   (普段は 15 分ごとのタイマー)
 #   Hermes の更新  flake.nix の hermes-agent の tag を上げて push する
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
-  hermes = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  hermes = config.aide.package;
+  agentPackages = config.aide.agentPackages;
 
-  user = "hermes";
+  user = "hermes"; # modules/aide/agent.nix が作るユーザー
   home = "/home/${user}";
   profile = "aide";
   profileDir = "${home}/.hermes/profiles/${profile}";
   dashboardPort = 9119;
   dashboardEnv = "${home}/.config/aide/dashboard.env";
-
-  # エージェントが使うコマンド。Hermes の Nix パッケージは Chromium を同梱しないので
-  # nixpkgs のものを置く (Hermes は PATH 上の chromium を使う)。nodejs は npx で起動する
-  # MCP サーバー (todoist) のため
-  agentPackages = [
-    hermes
-    pkgs.git
-    pkgs.openssh
-    pkgs.nodejs
-    pkgs.chromium
-  ];
 
   # 常駐サービスに共通の権限の絞り込み (Hermes 公式モジュールと同じ)
   hardening = {
@@ -114,36 +105,7 @@ let
     '';
   };
 
-  # hermes ユーザー (aide とそのブラウザ・シェル) から自宅 LAN への通信を止める。
-  # Tailscale の ACL は Tailnet の中しか守らないため。名前解決 (53) だけは通す
-  # (DNS はルーターが返す)。Tailnet (100.64.0.0/10) は ACL に任せる。
-  # 先頭の 2 行は、読み込み直すときに古いテーブルを消すための定型。
-  egressRules = pkgs.writeText "aide-egress.nft" ''
-    table inet aide_egress
-    delete table inet aide_egress
-    table inet aide_egress {
-      set lan4 {
-        type ipv4_addr
-        flags interval
-        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 }
-      }
-      set lan6 {
-        type ipv6_addr
-        flags interval
-        elements = { fc00::/7, fe80::/10 }
-      }
-      chain output {
-        type filter hook output priority filter; policy accept;
-        meta skuid != "${user}" accept
-        udp dport 53 accept
-        tcp dport 53 accept
-        ip daddr @lan4 counter reject
-        ip6 daddr @lan6 counter reject
-      }
-    }
-  '';
-
-  # LAN の遮断が効いていないときはエージェントを起動しない
+  # LAN の遮断 (modules/aide/agent.nix) が効いていないときはエージェントを起動しない
   guarded = {
     requires = [ "aide-egress-guard.service" ];
     after = [ "aide-egress-guard.service" "network-online.target" ];
@@ -151,37 +113,15 @@ let
   };
 in
 {
-  users.groups.${user} = { };
-  users.users.${user} = {
-    isNormalUser = true; # Tailscale SSH で入って対話の初回設定をするため
-    description = "aide (Hermes Agent)";
-    group = user;
-    # wheel・docker には入れない (root 相当の権限を持たせない)
-    extraGroups = [ ];
-    shell = pkgs.bash;
-    packages = agentPackages ++ [ update ];
-    # ログインしていなくても user manager を動かす。cron の worker が
-    # systemd-run --user で使う user bus のため
-    linger = true;
-  };
+  imports = [ ../../modules/aide/agent.nix ];
+
+  # aide-update を hermes のシェルから流せるようにする (ssh hermes@dwarf aide-update)
+  users.users.${user}.packages = lib.mkAfter [ update ];
 
   # Deploy Key で GitHub に繋ぐ。ホスト鍵は初回接続で信用せず、ここで固定する
   # (https://api.github.com/meta の ssh_keys)
   programs.ssh.knownHosts."github.com".publicKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
-
-  systemd.services.aide-egress-guard = {
-    description = "Block the aide agent (hermes user) from reaching the home LAN";
-    wantedBy = [ "multi-user.target" ];
-    before = [ "network-pre.target" ];
-    wants = [ "network-pre.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = "${pkgs.nftables}/bin/nft -f ${egressRules}";
-      ExecStop = "${pkgs.nftables}/bin/nft delete table inet aide_egress";
-    };
-  };
 
   # cron の実行とメッセージング連携
   systemd.services.aide-gateway = guarded // {
