@@ -19,7 +19,7 @@
 #   状態      systemctl status aide-gateway aide-dashboard
 #   ログ      journalctl -u aide-gateway -f
 #   すぐ反映  ssh hermes@dwarf aide-update   (普段は 15 分ごとのタイマー)
-#   Hermes の更新  flake.nix の hermes-agent の tag を上げて push する
+#   Hermes の更新  flake.nix の hermes-agent の tag と、modules/aide/agent.nix の version を上げて push する
 { config, lib, pkgs, ... }:
 
 let

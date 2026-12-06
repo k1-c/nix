@@ -53,7 +53,12 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       readOnly = true;
-      default = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      # 上流の Nix パッケージは、版を渡さないと 0.0.0 としてビルドされる。すると Hermes の版の
+      # 下限を持つプラグイン (aide が Claude のサブスクで動くために使う claude-subscription-directsdk
+      # など) を入れられない。flake.nix の hermes-agent の tag と同じ版にする
+      default = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
+        version = "0.23.6";
+      };
       description = "Hermes Agent 本体 (flake input の hermes-agent)。";
     };
 
