@@ -1,6 +1,7 @@
 { pkgs, pkgs-unstable, ... }:
 
-# Antigravity CLI (`agy`) — Gemini 4 Argon をターミナルから使うための Google 公式 CLI。
+# Antigravity CLI (`agy`) — Gemini 4 Neon / Argon をターミナルから使うための Google 公式 CLI。
+# GUI のデスクトップアプリは ./antigravity.nix。
 #
 # 背景:
 #   - Gemini CLI (`gemini`) は 2026-06-18 に個人向け (無料 / Google AI Pro / Ultra) の
@@ -9,9 +10,12 @@
 #     としている (https://geminicli.com/)。
 #   - Gemini 4 Argon は 2026-10-15 から Google AI Pro (無料トライアル除く) でも
 #     Antigravity (デスクトップ / CLI) で使える。Argon 専用の週次クォータが別枠で付く。
+#   - Gemini 4 Neon は 2026-11-18 から Google AI Pro / Ultra の有料プランで使える
+#     (Free と Plus では使えない)。Neon を使えるプランでは既定のモデルになる。
 #   - nixpkgs は `antigravity-cli` として収録済みだが、nixpkgs-unstable の pin は
-#     1.2.16 で古い。`gemini-4-argon` を認識しない不具合 (google-antigravity/
-#     antigravity-cli#1228) は 1.4.3 で直っているので、ここで最新版に差し替える。
+#     1.5.13 で古い (Orchestrator の実行役を `/model` で選ぶには 1.5.14 以降が要る)。
+#     ここで最新版に差し替える。pin より古い版を書いたままにすると nixpkgs の版を
+#     下げることになるので、nixpkgs-unstable を上げたときは版を比べる。
 #
 # 運用:
 #   - bump 時は version / buildId / hash を更新。
@@ -25,21 +29,22 @@
 # 使い方:
 #   agy            # 初回は Google サインイン (ブラウザが開く)。資格情報は Secret Service に保存
 #   agy models     # 契約プランで使えるモデル一覧
-#   /model         # セッション内でモデル切替 (gemini-4-argon)。選択は次回以降も保持される
+#   /model         # セッション内でモデル切替。選択は次回以降も保持される
+#   agy --model gemini-4-neon-xhigh   # Neon を思考の深さ xhigh で (--effort xhigh でも指定できる)
 #   agy --model gemini-4-argon
 #   設定: ~/.gemini/antigravity-cli/settings.json、MCP: ~/.gemini/config/mcp_config.json
 let
-  version = "1.5.3";
-  buildId = "6604829099950080";
+  version = "1.5.26";
+  buildId = "6705709862223872";
 
   sources = {
     "x86_64-linux" = {
       path = "linux-x64/cli_linux_x64.tar.gz";
-      hash = "sha256-G0hQWZzOc6F/lP+0It87+VMVMbd9vdxAwaQ14MLBaAc=";
+      hash = "sha256-bvfJRH6dfr5YRmgVXzU7S6HYQ3PUFPAF7Ug7Jbgyogs=";
     };
     "aarch64-linux" = {
       path = "linux-arm/cli_linux_arm64.tar.gz";
-      hash = "sha256-LVAGDHsTJ5leXIHsWIKckcJWTruf7BZdP58TJewYhnU=";
+      hash = "sha256-1CnYY6XrRKUHmTOy/iUFL02Mj04RJy3F7uYCeN9u2Q8=";
     };
   };
 
