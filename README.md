@@ -10,12 +10,12 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 .
 ├── flake.nix              # flake entry / nixosConfigurations
 ├── hosts/                 # per-machine config
-│   ├── daiv/              #   main desktop (NVIDIA RTX 5070 Ti, Windows dual boot)
+│   ├── daiv/              #   main desktop (NVIDIA RTX 5070 Ti, Windows dual boot, tries aide changes)
 │   ├── insomnia/          #   sub desktop (NVIDIA + Intel NPU)
 │   ├── dwarf/             #   AI assistant host (Intel iGPU, runs aide)
 │   └── mind/              #   sub desktop (Intel iGPU + DisplayLink)
 ├── modules/               # NixOS modules (shared across hosts)
-│   ├── aide/              #   aide agent base: Hermes, user hermes, LAN block
+│   ├── aide/              #   aide agent base: Hermes, user hermes, LAN block (dwarf + daiv)
 │   └── desktop/           #   SDDM + COSMIC (default) / Plasma / Hyprland
 └── home/k1nix/            # home-manager (user "k1nix")
     ├── claude-code.nix    #   Claude Code + statusLine (repo / branch / Linear issue)

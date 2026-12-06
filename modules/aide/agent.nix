@@ -1,10 +1,12 @@
 # aide (k1-c のパーソナル AI アシスタント) のエージェントを動かす土台。
-# dwarf (hosts/dwarf/aide.nix) が import する。
+# 本番の dwarf (hosts/dwarf/aide.nix) と、push の前に試す daiv の両方が import する。
 #
 # ここが持つのは: Hermes Agent 本体とエージェントが使うコマンド、実行ユーザー hermes、
 # hermes から自宅 LAN への通信の遮断。
 # 常駐サービス・自動更新・Tailscale Serve は dwarf だけが持つ (hosts/dwarf/aide.nix)。
-# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md。
+# daiv では、作業コピーの aide を k1-c/aide の scripts/install-local.sh で入れ、
+# sudo -iu hermes で入って対話で試す。
+# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
 { config, lib, pkgs, inputs, ... }:
 
 let
@@ -12,12 +14,14 @@ let
   user = "hermes";
 
   # hermes から届かないようにする宛先
-  blocked4 = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" ];
+  blocked4 = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" ]
+    ++ lib.optional cfg.blockTailnet "100.64.0.0/10";
+  # IPv6 の Tailnet (fd7a:115c:a1e0::/48) は fc00::/7 に含まれるので、どのホストでも止まる
   blocked6 = [ "fc00::/7" "fe80::/10" ];
 
   # hermes ユーザー (aide とそのブラウザ・シェル) から自宅 LAN への通信を止める。
   # Tailscale の ACL は Tailnet の中しか守らないため。名前解決 (53) だけは通す
-  # (DNS はルーターが返す)。
+  # (DNS はルーターか MagicDNS が返す)。
   # 先頭の 2 行は、読み込み直すときに古いテーブルを消すための定型。
   egressRules = pkgs.writeText "aide-egress.nft" ''
     table inet aide_egress
@@ -67,12 +71,21 @@ in
       ];
       description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
     };
+
+    blockTailnet = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        hermes から Tailnet の他の端末 (100.64.0.0/10) への通信も止める。
+        ノードが tag:hermes ではなく、Tailscale の ACL で hermes を止められないホスト (daiv) で使う。
+      '';
+    };
   };
 
   config = {
     users.groups.${user} = { };
     users.users.${user} = {
-      isNormalUser = true; # Tailscale SSH で入って対話の初回設定をするため
+      isNormalUser = true; # ログインして対話で初回設定をするため (dwarf は Tailscale SSH、daiv は sudo -iu hermes)
       description = "aide (Hermes Agent)";
       group = user;
       # wheel・docker には入れない (root 相当の権限を持たせない)

@@ -8,9 +8,16 @@
     ../../modules
     # サーバーとしても使うので、放置で勝手にサスペンドさせない。
     ../../modules/no-idle-suspend.nix
+    # aide の変更を dwarf に入れる前に試すための hermes ユーザー (常駐サービスは無し)。
+    # 試し方は k1-c/aide の docs/runbooks/local-verification.md
+    ../../modules/aide/agent.nix
   ];
 
   networking.hostName = "daiv";
+
+  # daiv は法人の Tailnet に k1nix の端末として入っていて、ACL では hermes を止められない。
+  # hermes から Tailnet の他の端末にも届かないようにする
+  aide.blockTailnet = true;
 
   # MouseComputer Z790-S01 (i9-13900KF) は Intel VMD (Volume Management Device) が
   # 有効で、NVMe が VMD 配下 (PCI domain 10000) に見える。initrd に vmd が無いと

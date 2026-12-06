@@ -1,11 +1,11 @@
 # aide (k1-c のパーソナル AI アシスタント) を動かす。dwarf は aide の専用機。
 #
 # ここが持つのは土台だけ。Hermes Agent 本体・実行ユーザー hermes・自宅 LAN への通信の遮断は
-# modules/aide/agent.nix にあり、ここには dwarf だけが持つもの
+# daiv と共通の modules/aide/agent.nix にあり、ここには dwarf だけが持つもの
 # (常駐サービス、自動更新、Tailscale Serve) を置く。
 # aide の中身 (人格・スキル・cron) は private リポジトリ k1-c/aide の assistant/ を
 # Hermes のプロファイル "aide" として入れる (aide-update が pull して install / update する)。
-# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md。
+# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
 #
 # Hermes 公式の NixOS モジュール (services.hermes-agent) は使わない。あれは「管理モード」に
 # なり、プロファイルの配布・Dashboard のパスワード設定・MCP の設定を拒むため。
