@@ -20,6 +20,12 @@
   # hermes から Tailnet の他の端末にも届かないようにする
   aide.blockTailnet = true;
 
+  # NixOS のファイアウォールは Docker が転送する公開ポートを止めないので、ポートを公開する
+  # コンテナ (開発用の DB など) に LAN や Tailnet の他の端末から届いてしまう。
+  # 公開先の IP を指定しないポートは 127.0.0.1 にだけ公開する。他の端末から使わせたいときは、
+  # compose で "0.0.0.0:<ホストのポート>:<コンテナのポート>" のように明示する
+  virtualisation.docker.daemon.settings.ip = "127.0.0.1";
+
   # MouseComputer Z790-S01 (i9-13900KF) は Intel VMD (Volume Management Device) が
   # 有効で、NVMe が VMD 配下 (PCI domain 10000) に見える。initrd に vmd が無いと
   # ルートが見つからず起動しないので、hardware-configuration.nix を
