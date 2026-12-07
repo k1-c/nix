@@ -9,15 +9,15 @@
 # 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
 #
 # Hermes 公式の NixOS モジュール (services.hermes-agent) は使わない。あれは「管理モード」に
-# なり、プロファイルの配布・Dashboard のパスワード設定・MCP の設定を拒むため。
+# なり、プロファイルの配布・サインインのパスワード設定・MCP の設定を拒むため。
 # 本体はパッケージだけを使い、systemd のユニットをここで書く。
 #
-# 秘密情報 (Deploy Key・Dashboard のサインイン) は Nix に入れない
+# 秘密情報 (Deploy Key・Webapp のサインイン) は Nix に入れない
 # (このリポジトリは公開で、/nix/store は誰でも読める)。
 # 1Password にあり、k1-c/aide の scripts/provision-secrets.sh が手元から置く。
 #
 # 運用:
-#   状態      systemctl status aide-gateway aide-dashboard
+#   状態      systemctl status aide-gateway   (Webapp は ssh hermes@dwarf hermes webapp --status)
 #   ログ      journalctl -u aide-gateway -f
 #   すぐ反映  ssh hermes@dwarf aide-update   (普段は 15 分ごとのタイマー)
 #   Hermes の更新  flake.nix の hermes-agent の tag と、modules/aide/agent.nix の version を上げて push する
@@ -31,8 +31,10 @@ let
   home = "/home/${user}";
   profile = "aide";
   profileDir = "${home}/.hermes/profiles/${profile}";
-  dashboardPort = 9119;
-  dashboardEnv = "${home}/.config/aide/dashboard.env";
+  # Webapp (gateway が配るブラウザ版の Hermes Desktop) の待ち受け。k1-c/aide の
+  # assistant/config.yaml の webapp.port と同じにする。設定とサインインは k1-c/aide の側にある
+  # (docs/decisions/0012-webapp-and-desktop.md)
+  webappPort = 9120;
 
   # 常駐サービスに共通の権限の絞り込み (Hermes 公式モジュールと同じ)
   hardening = {
@@ -117,9 +119,10 @@ in
   programs.ssh.knownHosts."github.com".publicKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
-  # cron の実行とメッセージング連携
+  # 対話 (Webapp・Hermes Desktop・CLI)、cron の実行、メッセージング連携。
+  # Webapp は 127.0.0.1 で待ち受け、Tailscale Serve が Tailnet にだけ HTTPS で出す
   systemd.services.aide-gateway = guarded // {
-    description = "aide - Hermes gateway (cron, messaging)";
+    description = "aide - Hermes gateway (Webapp, cron, messaging)";
     wantedBy = [ "multi-user.target" ];
     after = guarded.after ++ [ "linger-users.service" ];
     wants = guarded.wants ++ [ "linger-users.service" ];
@@ -149,22 +152,6 @@ in
     };
   };
 
-  # Web UI。127.0.0.1 で待ち受け、Tailscale Serve が Tailnet にだけ HTTPS で出す
-  systemd.services.aide-dashboard = guarded // {
-    description = "aide - Hermes dashboard (served on the tailnet by Tailscale Serve)";
-    wantedBy = [ "multi-user.target" ];
-    unitConfig.ConditionPathExists = [ "${profileDir}/distribution.yaml" dashboardEnv ];
-    path = agentPackages;
-    environment.HOME = home;
-    serviceConfig = hardening // {
-      # サインインの ID・パスワード・署名鍵と公開 URL (provision-secrets.sh が置く)
-      EnvironmentFile = dashboardEnv;
-      ExecStart = "${hermes}/bin/hermes dashboard --host 127.0.0.1 --port ${toString dashboardPort} --no-open";
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-  };
-
   systemd.services.aide-update = guarded // {
     description = "Pull k1-c/aide and install or update the aide profile";
     environment.HOME = home;
@@ -188,17 +175,17 @@ in
     polkit.addRule(function (action, subject) {
       if (action.id == "org.freedesktop.systemd1.manage-units" &&
           subject.user == "${user}" &&
-          ["aide-gateway.service", "aide-dashboard.service"].indexOf(action.lookup("unit")) >= 0 &&
+          action.lookup("unit") == "aide-gateway.service" &&
           ["start", "stop", "restart", "try-restart"].indexOf(action.lookup("verb")) >= 0) {
         return polkit.Result.YES;
       }
     });
   '';
 
-  # Dashboard を Tailnet にだけ HTTPS で出す (インターネットには出ない)。
+  # Webapp を Tailnet にだけ HTTPS で出す (インターネットには出ない)。
   # 設定は tailscaled の状態に残るので、起動のたびに同じ設定を入れ直すだけ
   systemd.services.aide-tailscale-serve = {
-    description = "Serve the aide dashboard on the tailnet";
+    description = "Serve the aide Webapp on the tailnet";
     wantedBy = [ "multi-user.target" ];
     after = [ "tailscaled.service" ];
     wants = [ "tailscaled.service" ];
@@ -212,7 +199,7 @@ in
         tailscale status >/dev/null 2>&1 && break
         sleep 2
       done
-      tailscale serve --bg --https=443 http://127.0.0.1:${toString dashboardPort}
+      tailscale serve --bg --https=443 http://127.0.0.1:${toString webappPort}
     '';
   };
 }
