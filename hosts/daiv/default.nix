@@ -11,6 +11,7 @@
     # aide の変更を dwarf に入れる前に試すための hermes ユーザー (常駐サービスは無し)。
     # 試し方は k1-c/aide の docs/runbooks/local-verification.md
     ../../modules/aide/agent.nix
+    ../../modules/yubikey.nix
   ];
 
   networking.hostName = "daiv";
