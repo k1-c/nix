@@ -74,7 +74,8 @@ in
     # Claude Code は、aide が Claude をサブスク (Pro/Max) の利用枠で使うためのもの。Hermes の
     # プラグインが公式の CLI を通して動かす (k1-c/aide の docs/decisions/0008)。k1nix の
     # Claude Code と同じ flake input で、CI が毎日上げる。python / python3 は Hermes の Python
-    # (上の hermesPython)。Google のライブラリなど、同梱スキルのスクリプトが使うものが入っている
+    # (上の hermesPython)。Google のライブラリなど、同梱スキルのスクリプトが使うものが入っている。
+    # xurl は、同梱スキル xurl が X を使うための CLI (./xurl.nix)
     agentPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       readOnly = true;
@@ -87,6 +88,7 @@ in
         inputs.nix-claude-code.packages.${pkgs.stdenv.hostPlatform.system}.default
         (hermesPython "python")
         (hermesPython "python3")
+        (pkgs.callPackage ./xurl.nix { })
       ];
       description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
     };
