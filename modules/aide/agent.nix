@@ -102,6 +102,18 @@ in
   };
 
   config = {
+    # 名前解決で IPv4 のアドレスを先に返す (glibc の既定の表から ::ffff:0:0/96 だけを 10 から 100 に上げる)。
+    # 自宅 LAN はルーターが IPv6 のアドレスと経路を配るが、外へ届かないことがある。ブラウザは IPv4 に
+    # 切り替えるが、Python (Hermes のスキルが使う Google のライブラリなど) は IPv6 を先に試して
+    # タイムアウトまで待たされる。IPv6 が通っていても、順番が変わるだけ
+    networking.getaddrinfo.precedence = {
+      "::1/128" = 50;
+      "::/0" = 40;
+      "2002::/16" = 30;
+      "::/96" = 20;
+      "::ffff:0:0/96" = 100;
+    };
+
     users.groups.${user} = { };
     users.users.${user} = {
       isNormalUser = true; # ログインして対話で初回設定をするため (dwarf は Tailscale SSH、daiv は sudo -iu hermes)
