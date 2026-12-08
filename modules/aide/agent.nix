@@ -6,7 +6,7 @@
 # 常駐サービスと Tailscale Serve は ./host.nix、自動更新は dwarf だけが持つ (hosts/dwarf/aide.nix)。
 # daiv では、作業コピーの aide を k1-c/aide の scripts/install-local.sh で入れる。
 # 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md、0007-verify-on-daiv.md、0016。
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, pkgs-unstable, inputs, ... }:
 
 let
   cfg = config.aide;
@@ -17,6 +17,33 @@ let
   # venv の bin には hermes なども入っているので、bin ごとは PATH に入れない
   hermesPython = name: pkgs.writeShellScriptBin name ''
     exec ${cfg.package.passthru.hermesVenv}/bin/python3 "$@"
+  '';
+
+  home = config.users.users.${user}.home;
+
+  # hermes の git の設定。aide が k1-c と同じように開発 (コミット・PR・マージ) するため、
+  # k1nix の git の設定 (home/k1nix/git.nix) のうち、エージェントにも要るものだけを写す。
+  # エイリアス・エディタ・ghq・ディレクトリごとのアカウントの切り替えは人の手作業用なので写さない。
+  # GitHub の認証は gh (k1-c のアカウントでログインしたもの) に任せる。gh は PATH から引く
+  # (gh auth setup-git は Nix ストアの絶対パスを書くので、gh を更新すると壊れる)。
+  # aide-wiki はリポジトリ側で user.name = aide にしているので、そちらが優先される
+  ghHelper = [ "" "!gh auth git-credential" ];
+  gitConfig = pkgs.writeText "hermes-gitconfig" (lib.generators.toGitINI {
+    user = {
+      name = "k1-c";
+      email = "shun.kimura@integritis.io";
+    };
+    credential = {
+      "https://github.com".helper = ghHelper;
+      "https://gist.github.com".helper = ghHelper;
+    };
+    apply.whitespace = "fix";
+    branch.sort = "-committerdate";
+    init.defaultBranch = "main";
+    push.default = "current";
+  });
+  gitIgnore = pkgs.writeText "hermes-gitignore" ''
+    **/.claude/settings.local.json
   '';
 
   # hermes から届かないようにする宛先
@@ -74,7 +101,8 @@ in
     # プラグインが公式の CLI を通して動かす (k1-c/aide の docs/decisions/0008)。k1nix の
     # Claude Code と同じ flake input で、CI が毎日上げる。python / python3 は Hermes の Python
     # (上の hermesPython)。Google のライブラリなど、同梱スキルのスクリプトが使うものが入っている。
-    # xurl は、同梱スキル xurl が X を使うための CLI (./xurl.nix)
+    # xurl は、同梱スキル xurl が X を使うための CLI (./xurl.nix)。
+    # gh は、aide が k1-c のアカウントで PR の作成・マージをするため (k1nix と同じく unstable)
     agentPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       readOnly = true;
@@ -88,6 +116,7 @@ in
         (hermesPython "python")
         (hermesPython "python3")
         (pkgs.callPackage ./xurl.nix { })
+        pkgs-unstable.gh
       ];
       description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
     };
@@ -130,6 +159,14 @@ in
       # systemd-run --user で使う user bus のため
       linger = true;
     };
+
+    # git の設定を ~/.config/git に置く (上の gitConfig・gitIgnore)
+    systemd.tmpfiles.rules = [
+      "d ${home}/.config 0755 ${user} ${user} -"
+      "d ${home}/.config/git 0755 ${user} ${user} -"
+      "L+ ${home}/.config/git/config - - - - ${gitConfig}"
+      "L+ ${home}/.config/git/ignore - - - - ${gitIgnore}"
+    ];
 
     systemd.services.aide-egress-guard = {
       description = "Block the aide agent (hermes user) from reaching the home LAN";
