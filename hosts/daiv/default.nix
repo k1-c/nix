@@ -8,17 +8,14 @@
     ../../modules
     # サーバーとしても使うので、放置で勝手にサスペンドさせない。
     ../../modules/no-idle-suspend.nix
-    # aide の変更を dwarf に入れる前に試すための hermes ユーザー (常駐サービスは無し)。
-    # 試し方は k1-c/aide の docs/runbooks/local-verification.md
-    ../../modules/aide/agent.nix
+    # dwarf が直るまで、aide を daiv で常時動かす (gateway の常駐サービスと、aide 専用の
+    # Tailscale ノード)。中身は作業コピーから k1-c/aide の scripts/install-local.sh で入れる
+    # (自動更新は無し)。k1-c/aide の docs/decisions/0016 と docs/runbooks/local-verification.md
+    ../../modules/aide/host.nix
     ../../modules/yubikey.nix
   ];
 
   networking.hostName = "daiv";
-
-  # daiv は法人の Tailnet に k1nix の端末として入っていて、ACL では hermes を止められない。
-  # hermes から Tailnet の他の端末にも届かないようにする
-  aide.blockTailnet = true;
 
   # NixOS のファイアウォールは Docker が転送する公開ポートを止めないので、ポートを公開する
   # コンテナ (開発用の DB など) に LAN や Tailnet の他の端末から届いてしまう。
