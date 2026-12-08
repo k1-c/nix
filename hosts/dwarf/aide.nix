@@ -1,51 +1,30 @@
 # aide (k1-c のパーソナル AI アシスタント) を動かす。dwarf は aide の専用機。
 #
-# ここが持つのは土台だけ。Hermes Agent 本体・実行ユーザー hermes・自宅 LAN への通信の遮断は
-# daiv と共通の modules/aide/agent.nix にあり、ここには dwarf だけが持つもの
-# (常駐サービス、自動更新、Tailscale Serve) を置く。
+# 常時動かすホストの共通部分 (gateway の常駐サービス、aide 専用の Tailscale ノードと Serve) は
+# modules/aide/host.nix、Hermes Agent 本体・実行ユーザー hermes・自宅 LAN への通信の遮断は
+# modules/aide/agent.nix にある。ここには dwarf だけが持つ自動更新 (aide-update) を置く。
 # aide の中身 (人格・スキル・cron) は private リポジトリ k1-c/aide の assistant/ を
 # Hermes のプロファイル "aide" として入れる (aide-update が pull し、k1-c/aide の
-# scripts/apply-profile.sh で install / update する。daiv で試すときも同じスクリプトを使う)。
-# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
-#
-# Hermes 公式の NixOS モジュール (services.hermes-agent) は使わない。あれは「管理モード」に
-# なり、プロファイルの配布・サインインのパスワード設定・MCP の設定を拒むため。
-# 本体はパッケージだけを使い、systemd のユニットをここで書く。
+# scripts/apply-profile.sh で install / update する。daiv も同じスクリプトを使う)。
+# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0016 (dwarf が直るまで daiv で動かす)。
 #
 # 秘密情報 (Deploy Key・Webapp のサインイン) は Nix に入れない
 # (このリポジトリは公開で、/nix/store は誰でも読める)。
 # 1Password にあり、k1-c/aide の scripts/provision-secrets.sh が手元から置く。
 #
-# 運用:
-#   状態      systemctl status aide-gateway   (Webapp は ssh hermes@dwarf hermes webapp --status)
-#   ログ      journalctl -u aide-gateway -f
+# 運用 (状態とログは modules/aide/host.nix):
 #   すぐ反映  ssh hermes@dwarf aide-update   (普段は 15 分ごとのタイマー)
 #   Hermes の更新  flake.nix の hermes-agent の tag と、modules/aide/agent.nix の version を上げて push する
 { config, lib, pkgs, ... }:
 
 let
-  hermes = config.aide.package;
   agentPackages = config.aide.agentPackages;
+  hardening = config.aide.hardening; # modules/aide/host.nix
 
   user = "hermes"; # modules/aide/agent.nix が作るユーザー
   home = "/home/${user}";
   profile = "aide";
   profileDir = "${home}/.hermes/profiles/${profile}";
-  # Webapp (gateway が配るブラウザ版の Hermes Desktop) の待ち受け。k1-c/aide の
-  # assistant/config.yaml の webapp.port と同じにする。設定とサインインは k1-c/aide の側にある
-  # (docs/decisions/0012-webapp-and-desktop.md)
-  webappPort = 9120;
-
-  # 常駐サービスに共通の権限の絞り込み (Hermes 公式モジュールと同じ)
-  hardening = {
-    User = user;
-    Group = user;
-    WorkingDirectory = home;
-    NoNewPrivileges = true;
-    ProtectSystem = "strict";
-    ReadWritePaths = [ home ];
-    PrivateTmp = true;
-  };
 
   # k1-c/aide を pull し、プロファイル aide を入れる / 更新する
   update = pkgs.writeShellApplication {
@@ -109,48 +88,10 @@ let
   };
 in
 {
-  imports = [ ../../modules/aide/agent.nix ];
+  imports = [ ../../modules/aide/host.nix ];
 
   # aide-update を hermes のシェルから流せるようにする (ssh hermes@dwarf aide-update)
   users.users.${user}.packages = lib.mkAfter [ update ];
-
-  # Deploy Key で GitHub に繋ぐ。ホスト鍵は初回接続で信用せず、ここで固定する
-  # (https://api.github.com/meta の ssh_keys)
-  programs.ssh.knownHosts."github.com".publicKey =
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
-
-  # 対話 (Webapp・Hermes Desktop・CLI)、cron の実行、メッセージング連携。
-  # Webapp は 127.0.0.1 で待ち受け、Tailscale Serve が Tailnet にだけ HTTPS で出す
-  systemd.services.aide-gateway = guarded // {
-    description = "aide - Hermes gateway (Webapp, cron, messaging)";
-    wantedBy = [ "multi-user.target" ];
-    after = guarded.after ++ [ "linger-users.service" ];
-    wants = guarded.wants ++ [ "linger-users.service" ];
-    # プロファイルが入るまで (aide-update の初回まで) は起動しない
-    unitConfig.ConditionPathExists = "${profileDir}/distribution.yaml";
-    path = agentPackages;
-    environment.HOME = home;
-    # user bus ができるまで待つ。gateway は起動時に一度だけ bus を探すため
-    # (Hermes 公式モジュールと同じ)。見つからなくても gateway は起動する
-    preStart = ''
-      for _ in $(seq 1 50); do
-        [ -S "/run/user/$(id -u)/bus" ] && break
-        sleep 0.2
-      done
-    '';
-    serviceConfig = hardening // {
-      ExecStart = "${hermes}/bin/hermes -p ${profile} gateway run";
-      # 終了コードの扱いは Hermes が自分で書く unit (hermes gateway install) に合わせる
-      #   75: 再起動の依頼、78: 設定の誤り (再起動しても直らない)
-      Restart = "always";
-      RestartSec = 5;
-      RestartForceExitStatus = 75;
-      SuccessExitStatus = 75;
-      RestartPreventExitStatus = 78;
-      KillMode = "mixed";
-      TimeoutStopSec = 300; # 実行中の cron が終わるのを待つ
-    };
-  };
 
   systemd.services.aide-update = guarded // {
     description = "Pull k1-c/aide and install or update the aide profile";
@@ -167,39 +108,5 @@ in
       OnBootSec = "2min";
       OnUnitActiveSec = "15min";
     };
-  };
-
-  # hermes が自分のサービスだけを起動・再起動できるようにする (aide-update と運用のため)
-  security.polkit.enable = true;
-  security.polkit.extraConfig = ''
-    polkit.addRule(function (action, subject) {
-      if (action.id == "org.freedesktop.systemd1.manage-units" &&
-          subject.user == "${user}" &&
-          action.lookup("unit") == "aide-gateway.service" &&
-          ["start", "stop", "restart", "try-restart"].indexOf(action.lookup("verb")) >= 0) {
-        return polkit.Result.YES;
-      }
-    });
-  '';
-
-  # Webapp を Tailnet にだけ HTTPS で出す (インターネットには出ない)。
-  # 設定は tailscaled の状態に残るので、起動のたびに同じ設定を入れ直すだけ
-  systemd.services.aide-tailscale-serve = {
-    description = "Serve the aide Webapp on the tailnet";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "tailscaled.service" ];
-    wants = [ "tailscaled.service" ];
-    path = [ config.services.tailscale.package pkgs.coreutils ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-    script = ''
-      for _ in $(seq 1 60); do
-        tailscale status >/dev/null 2>&1 && break
-        sleep 2
-      done
-      tailscale serve --bg --https=443 http://127.0.0.1:${toString webappPort}
-    '';
   };
 }

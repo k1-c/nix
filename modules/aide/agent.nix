@@ -1,12 +1,11 @@
 # aide (k1-c のパーソナル AI アシスタント) のエージェントを動かす土台。
-# 本番の dwarf (hosts/dwarf/aide.nix) と、push の前に試す daiv の両方が import する。
+# aide を常時動かすホストの共通部分 (./host.nix) が import する。
 #
 # ここが持つのは: Hermes Agent 本体とエージェントが使うコマンド、実行ユーザー hermes、
 # hermes から自宅 LAN への通信の遮断。
-# 常駐サービス・自動更新・Tailscale Serve は dwarf だけが持つ (hosts/dwarf/aide.nix)。
-# daiv では、作業コピーの aide を k1-c/aide の scripts/install-local.sh で入れ、
-# sudo -iu hermes で入って対話で試す。
-# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md と 0007-verify-on-daiv.md。
+# 常駐サービスと Tailscale Serve は ./host.nix、自動更新は dwarf だけが持つ (hosts/dwarf/aide.nix)。
+# daiv では、作業コピーの aide を k1-c/aide の scripts/install-local.sh で入れる。
+# 設計の背景は k1-c/aide の docs/decisions/0005-host-on-dwarf.md、0007-verify-on-daiv.md、0016。
 { config, lib, pkgs, inputs, ... }:
 
 let
@@ -95,10 +94,12 @@ in
 
     blockTailnet = lib.mkOption {
       type = lib.types.bool;
-      default = false;
+      default = true;
       description = ''
         hermes から Tailnet の他の端末 (100.64.0.0/10) への通信も止める。
-        ノードが tag:hermes ではなく、Tailscale の ACL で hermes を止められないホスト (daiv) で使う。
+        ホストの Tailscale は人の端末として Tailnet に入るので、Tailscale の ACL では hermes を
+        止められない。aide 専用のノード (./host.nix) は userspace モードなので、hermes はそちらを
+        通って Tailnet に出ることはできない。
       '';
     };
   };
