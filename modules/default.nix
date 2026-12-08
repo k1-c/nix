@@ -1,7 +1,7 @@
 {
   imports = [
     ./boot.nix
-    ./networking.nix
+    ./networking
     ./locale.nix
     ./desktop
     ./audio.nix

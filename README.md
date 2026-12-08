@@ -60,6 +60,18 @@ focus / focus list   # status / effective allowlist
 
 The allowlist is a minimal template in `modules/focus-mode/allowlist.txt` (browser internals, localhost, search, Google sign-in) plus a per-host file `/etc/focus-mode/allowlist.txt` that is not in git. Keep anything work-related in the per-host file — this repo is public. Edit it with `focus allow` or `sudoedit`.
 
+## X block
+
+`x.com` / `twitter.com` are always blocked via `/etc/hosts`, in every browser. See `modules/networking/`.
+
+```sh
+x-allow [10m]        # unblock for a while (sudo); blocked again when the time is up
+x-allow off          # block again now (no password)
+x-allow status       # status / time left
+```
+
+A rebuild or reboot also blocks it again.
+
 ---
 
 ## Initial setup (fresh machine)
