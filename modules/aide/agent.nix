@@ -46,6 +46,50 @@ let
     **/.claude/settings.local.json
   '';
 
+  # aide のブラウザ。Hermes は x86_64 の Linux では PATH 上の chromium を使わず、自分用の
+  # Chromium をダウンロードしようとする (NixOS では動かない)。k1-c/aide の assistant/config.yaml の
+  # browser.executable_path で、これを /etc/profiles/per-user/hermes/bin/aide-chromium として指定する。
+  # --password-store=basic: cookie を暗号化する鍵を、OS の鍵の保管先 (GNOME のキーリングなど) に置かない。
+  # daiv と dwarf はデスクトップ環境の共通モジュール (modules/desktop) を読み込み、D-Bus から GNOME の
+  # キーリングを起動できる。付けないと Bot Desktop のブラウザが
+  # 「新しいキーリングのパスワード」を聞いてページの読み込みが止まる。画面の無いブラウザと Bot Desktop の
+  # ブラウザが同じ鍵を使い、片方でしたログインをもう片方が読めるようにするためでもある
+  # (k1-c/aide の docs/decisions/0017)
+  aideChromium = pkgs.writeShellScriptBin "aide-chromium" ''
+    exec ${pkgs.chromium}/bin/chromium --password-store=basic "$@"
+  '';
+
+  # Bot Desktop: Hermes が hermes ユーザーの画面として動かす、画面を持たない Xfce のデスクトップ。
+  # Webapp に映し、ログイン・2 段階認証・CAPTCHA のところだけ k1-c が操作を代わる。
+  # Hermes の起動スクリプトが直接起動するコマンド (Xvnc と Xfce の部品) だけを入れる
+  # (Hermes の bots/desktop/runtime.py の REQUIRED_BINARIES)。xfconf は Xfce の設定を受け持つ
+  # D-Bus のサービスで、見つからないと Hermes のパネルとドック (ブラウザのアイコン) が出ない。
+  # D-Bus は XDG_DATA_DIRS の下の dbus-1/services からサービスを探すので、gateway の XDG_DATA_DIRS に
+  # この share を入れる (agentEnvironment)。アイコンのテーマはドックのアイコンを出すため。
+  # bash は、Hermes が起動スクリプトを PATH の bash で動かすため (常駐サービスの PATH には無い)
+  botDesktop = pkgs.buildEnv {
+    name = "aide-bot-desktop";
+    paths = [
+      pkgs.bash
+      pkgs.tigervnc
+      pkgs.dbus
+      pkgs.xfce.xfwm4
+      pkgs.xfce.xfce4-panel
+      pkgs.xfce.xfdesktop
+      pkgs.xfce.xfce4-settings
+      pkgs.xfce.xfconf
+      pkgs.xorg.xauth
+      pkgs.xorg.xdpyinfo
+      pkgs.xorg.setxkbmap
+      pkgs.xorg.xprop
+      pkgs.xorg.xsetroot
+      pkgs.xorg.xset
+      pkgs.adwaita-icon-theme
+      pkgs.hicolor-icon-theme
+    ];
+    pathsToLink = [ "/bin" "/share" ];
+  };
+
   # hermes から届かないようにする宛先
   blocked4 = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" ]
     ++ lib.optional cfg.blockTailnet "100.64.0.0/10";
@@ -95,8 +139,8 @@ in
       description = "Hermes Agent 本体 (flake input の hermes-agent)。";
     };
 
-    # Hermes の Nix パッケージは Chromium を同梱しないので nixpkgs のものを置く
-    # (Hermes は PATH 上の chromium を使う)。nodejs は npx で起動する MCP サーバーのため。
+    # aide-chromium と botDesktop は aide のブラウザと Bot Desktop (上の let を参照)。
+    # nodejs は npx で起動する MCP サーバーのため。
     # Claude Code は、aide が Claude をサブスク (Pro/Max) の利用枠で使うためのもの。Hermes の
     # プラグインが公式の CLI を通して動かす (k1-c/aide の docs/decisions/0008)。k1nix の
     # Claude Code と同じ flake input で、CI が毎日上げる。python / python3 は Hermes の Python
@@ -111,7 +155,8 @@ in
         pkgs.git
         pkgs.openssh
         pkgs.nodejs
-        pkgs.chromium
+        aideChromium
+        botDesktop
         inputs.nix-claude-code.packages.${pkgs.stdenv.hostPlatform.system}.default
         (hermesPython "python")
         (hermesPython "python3")
@@ -119,6 +164,16 @@ in
         pkgs-unstable.gh
       ];
       description = "エージェントが使うコマンド。hermes ユーザーと常駐サービスの PATH に入れる。";
+    };
+
+    agentEnvironment = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      # ログインした hermes のシェルは NixOS が XDG_DATA_DIRS を置くが、常駐サービスには無い
+      default = {
+        XDG_DATA_DIRS = "${botDesktop}/share";
+      };
+      description = "エージェントを動かす常駐サービスに置く環境変数。Bot Desktop が D-Bus のサービスとアイコンを探す先。";
     };
 
     blockTailnet = lib.mkOption {

@@ -83,7 +83,7 @@ in
       # プロファイルが入るまで (dwarf は aide-update、daiv は install-local.sh の初回まで) は起動しない
       unitConfig.ConditionPathExists = "${profileDir}/distribution.yaml";
       path = agentPackages;
-      environment.HOME = home;
+      environment = config.aide.agentEnvironment // { HOME = home; };
       # user bus ができるまで待つ。gateway は起動時に一度だけ bus を探すため
       # (Hermes 公式モジュールと同じ)。見つからなくても gateway は起動する
       preStart = ''
