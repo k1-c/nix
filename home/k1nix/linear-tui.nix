@@ -20,8 +20,8 @@
 # 仕組み:
 #   - reqwest 0.12 が default-tls (native-tls → openssl) なので openssl と
 #     pkg-config が要る。rustls 版に寄せるなら上流の feature を変えること。
-#   - OAuth ログインは `open` crate でブラウザを起動する = xdg-open を PATH から引くので
-#     wrapper で足す。
+#   - OAuth ログインは `open` crate でブラウザを起動する = Linux では xdg-open を PATH から
+#     引くので wrapper で足す (macOS は /usr/bin/open を使うので不要)。
 #
 # 認証・設定 (宣言的にしない理由):
 #   - config.rs は ~/.config/linear-tui/config.toml を fs::write で上書きする。
@@ -46,7 +46,7 @@ let
     # snapshot のテストが一時ディレクトリで git init / worktree add を叩く。
     nativeCheckInputs = [ pkgs.git ];
 
-    postInstall = ''
+    postInstall = lib.optionalString pkgs.stdenv.isLinux ''
       wrapProgram $out/bin/linear-tui \
         --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]}
     '';

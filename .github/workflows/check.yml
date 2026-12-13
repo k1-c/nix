@@ -23,3 +23,15 @@ jobs:
       # nixosConfigurations.{insomnia,dwarf} が両方とも評価できるかを検証する。
       - name: nix flake check (eval only)
         run: nix flake check --no-build --show-trace
+
+  # nix flake check は darwinConfigurations を評価しないので、macOS の構成は
+  # macOS runner で toplevel の drvPath まで評価して壊れていないかを見る (build はしない)。
+  darwin:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - name: eval darwinConfigurations.mbp
+        run: nix eval --raw --show-trace .#darwinConfigurations.mbp.config.system.build.toplevel.drvPath

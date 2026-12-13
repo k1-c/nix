@@ -1,4 +1,4 @@
-{ pkgs, pkgs-unstable, pkgs-mise, inputs, ... }:
+{ lib, pkgs, pkgs-unstable, pkgs-mise, inputs, ... }:
 
 {
   home.packages = (with pkgs; [
@@ -9,11 +9,40 @@
     fzf
     ripgrep
     jq
+    openssl
+
+    # Dev tools
+    gitui
+    ghq
+    peco
+    lazygit
+
+    # Image / PDF processing (プロジェクトの check-libs タスクが gm/gs を要求)
+    graphicsmagick   # provides `gm`
+    ghostscript      # provides `gs`
+
+    # Terminal recording (VHS の .tape から GIF/MP4 を生成。ttyd / ffmpeg は vhs が実行時に要求)
+    vhs
+    ttyd
+    ffmpeg
+
+    # Cloud CLIs (vercel / wrangler は mise 経由で導入。home/k1nix/mise.nix を参照)
+    awscli2
+    google-cloud-sdk
+    terraform        # BSL(unfree)。allowUnfree で許可済み
+
+    # Node (for coc.nvim, ccusage, etc. — mise may also provide it)
+    nodejs_22
+
+    # Python
+    python3
+  ]) ++ lib.optionals pkgs.stdenv.isLinux ((with pkgs; [
+    # ---- ここから Linux 専用。macOS では標準の pbcopy / open / Xcode の clang、
+    #      GUI アプリは Homebrew 等で入れる前提で、Nix からは入れない。
     # Plasma (X11) セッション用の clipboard ツール。Wayland 側は wl-clipboard を home/k1nix/desktop/cliphist.nix で導入。
     xclip
     xsel
     wl-clipboard
-    openssl
 
     # macOS-style clipboard shims.
     # WAYLAND_DISPLAY があれば wl-copy/wl-paste、無ければ xsel にフォールバック。
@@ -39,25 +68,10 @@
       exec ${xdg-utils}/bin/xdg-open "$@"
     '')
 
-    # Dev tools
-    gitui
-    ghq
-    peco
-    lazygit
-
-    # Image / PDF processing (プロジェクトの check-libs タスクが gm/gs を要求)
-    graphicsmagick   # provides `gm`
-    ghostscript      # provides `gs`
-
     # Diagram export (drawio の headless export 用に xvfb / chromium を併せて導入)
     drawio           # provides `drawio` CLI (`drawio -x ...`)
     xvfb-run         # headless 用の仮想 X サーバ (`xvfb-run drawio -x ...`)
     chromium
-
-    # Terminal recording (VHS の .tape から GIF/MP4 を生成。ttyd / ffmpeg は vhs が実行時に要求)
-    vhs
-    ttyd
-    ffmpeg
 
     # Build toolchain (needed by lazy.nvim build steps, e.g. telescope-fzf-native)
     gcc
@@ -68,17 +82,6 @@
 
     # Containers (CLI; daemon enabled via modules/docker.nix)
     docker-compose
-
-    # Cloud CLIs (vercel / wrangler は mise 経由で導入。home/k1nix/mise.nix を参照)
-    awscli2
-    google-cloud-sdk
-    terraform        # BSL(unfree)。allowUnfree で許可済み
-
-    # Node (for coc.nvim, ccusage, etc. — mise may also provide it)
-    nodejs_22
-
-    # Python
-    python3
 
     # Apps
     obsidian
@@ -92,21 +95,34 @@
     # GUI helpers
     kdePackages.kate
   ]) ++ (with pkgs-unstable; [
+    # ChatGPT デスクトップアプリ (公式 .deb の再パッケージ, unfree)。Linux 版は
+    # 2026-08 にプレビュー公開され、nixpkgs でも unstable のみ x86_64-linux 対応。
+    # 同梱 codex は下の pkgs-unstable の codex に差し替えられる。
+    chatgpt
+  ])) ++ (with pkgs-unstable; [
     # nixos-25.11 の gh は古いため unstable を採用
     gh
     # nixos-25.11 の codex が古いため unstable を採用 (最新版を取得)
     codex
-    # ChatGPT デスクトップアプリ (公式 .deb の再パッケージ, unfree)。Linux 版は
-    # 2026-08 にプレビュー公開され、nixpkgs でも unstable のみ x86_64-linux 対応。
-    # 同梱 codex は上の pkgs-unstable の codex に差し替えられる。
-    chatgpt
   ]) ++ [
     # herdr (AI エージェント・マルチプレクサ)。nixpkgs 未収録のため公式 flake から取得。
     inputs.herdr.packages.${pkgs.stdenv.hostPlatform.system}.default
-  ] ++ (with pkgs-mise; [
+  ] ++ [
     # mise は更新が速く nixos-unstable チャンネルでも遅れがちなため、
     # nixpkgs-unstable ブランチ (nixpkgs-mise input) から最新を取得する。
     # nixos-25.11 の mise は [settings] node_compile 未対応でもある。
-    mise
-  ]);
+    #
+    # macOS ではソースビルドになり、テスト
+    # oci::layer::tests::preserve_metadata_dir_layer_keeps_special_permission_bits が
+    # 落ちる (Nix の darwin ビルド環境が setuid ビットを落とすため。mise 2026.6.11 で確認)。
+    # 環境由来の失敗なので Mac のときだけ飛ばす。Linux はキャッシュの版をそのまま使う。
+    (if pkgs.stdenv.isDarwin then
+      pkgs-mise.mise.overrideAttrs (old: {
+        checkFlags = (old.checkFlags or [ ]) ++ [
+          "--skip=oci::layer::tests::preserve_metadata_dir_layer_keeps_special_permission_bits"
+        ];
+      })
+    else
+      pkgs-mise.mise)
+  ];
 }

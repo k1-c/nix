@@ -1,5 +1,10 @@
-{ ... }:
+{ pkgs, ... }:
 
+let
+  # copy-mode のヤンク先。macOS は標準の pbcopy、Linux は xclip。
+  clipboardCmd =
+    if pkgs.stdenv.isDarwin then "pbcopy" else "xclip -i -sel clip > /dev/null";
+in
 {
   programs.tmux = {
     enable = true;
@@ -11,9 +16,6 @@
 
     extraConfig = ''
       set -g terminal-overrides 'xterm:colors=256'
-
-      # Popup
-      bind p run-shell "fish -c \"tmux_popup\""
 
       # Status bar lengths
       set-option -g status-left-length 90
@@ -58,9 +60,9 @@
 
       bind-key C-p paste-buffer
 
-      # Clipboard via xclip
-      bind-key -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "xclip -i -sel clip > /dev/null"
-      bind-key -T copy-mode-vi Enter send-keys -X copy-pipe-and-cancel "xclip -i -sel clip > /dev/null"
+      # Clipboard (macOS: pbcopy / Linux: xclip)
+      bind-key -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "${clipboardCmd}"
+      bind-key -T copy-mode-vi Enter send-keys -X copy-pipe-and-cancel "${clipboardCmd}"
     '';
   };
 }

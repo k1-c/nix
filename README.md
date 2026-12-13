@@ -1,6 +1,6 @@
 # nix
 
-k1-c's NixOS configuration (flake). Manages multiple machines from a single flake.
+k1-c's NixOS / macOS (nix-darwin) configuration (flake). Manages multiple machines from a single flake.
 
 ![flake check](https://github.com/k1-c/nix/actions/workflows/check.yml/badge.svg)
 
@@ -8,16 +8,20 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 
 ```
 .
-├── flake.nix              # flake entry / nixosConfigurations
+├── flake.nix              # flake entry / nixosConfigurations / darwinConfigurations
 ├── hosts/                 # per-machine config
 │   ├── daiv/              #   main desktop (NVIDIA RTX 5070 Ti, Windows dual boot, tries aide changes)
 │   ├── insomnia/          #   sub desktop (NVIDIA + Intel NPU)
 │   ├── dwarf/             #   AI assistant host (Intel iGPU, runs aide)
-│   └── mind/              #   sub desktop (Intel iGPU + DisplayLink)
+│   ├── mind/              #   sub desktop (Intel iGPU + DisplayLink)
+│   └── mbp/               #   MacBook Pro M1 (nix-darwin)
 ├── modules/               # NixOS modules (shared across hosts)
 │   ├── aide/              #   aide agent base: Hermes, user hermes, LAN block (dwarf + daiv)
 │   └── desktop/           #   SDDM + COSMIC (default) / Plasma / Hyprland
-└── home/k1nix/            # home-manager (user "k1nix")
+└── home/k1nix/            # home-manager
+    ├── common.nix         #   shared by NixOS and macOS (shell, git, nvim, tmux, CLIs)
+    ├── default.nix        #   NixOS: common + Linux-only (user "k1nix")
+    ├── darwin.nix         #   macOS: common only (user "k1nix", same as NixOS)
     ├── claude-code.nix    #   Claude Code + statusLine (repo / branch / Linear issue)
     └── desktop/           #   waybar / fuzzel / hyprlock etc.
 ```
@@ -30,10 +34,11 @@ k1-c's NixOS configuration (flake). Manages multiple machines from a single flak
 | insomnia | Intel + NVIDIA RTX 3070              | sub desktop  |
 | dwarf    | Intel + iGPU                         | AI assistant (aide) |
 | mind     | Intel + iGPU (DisplayLink dock)      | sub desktop  |
+| mbp      | Apple M1 (MacBookPro17,1), macOS     | laptop (nix-darwin) |
 
 `daiv` notes: Intel VMD is enabled on this board (keep `vmd` in the initrd; do **not** disable VMD in BIOS or the Windows install on the other NVMe stops booting). Windows lives on a separate ESP, so it is picked from the firmware boot menu; see `hosts/daiv/default.nix` for the optional systemd-boot entry.
 
-Both hosts share a single user account `k1nix`. Initial password is `password` (see below).
+The NixOS hosts share a single user account `k1nix`. Initial password is `password` (see below).
 
 ## Desktop environments
 
@@ -170,6 +175,36 @@ sudo nixos-rebuild switch --flake .#$(hostname)
 
 ---
 
+## macOS (mbp)
+
+nix-darwin + home-manager. Only `home/k1nix/common.nix` is used; desktop / Linux-only apps are not.
+GUI apps stay with Homebrew (not managed by Nix yet).
+
+Requires **macOS 14 Sonoma or newer** (nixpkgs 25.11's minimum). Upgrade macOS first.
+
+```sh
+# 1. Install Nix (official multi-user installer). If you use the Determinate installer,
+#    pass --prefer-upstream-nix, or nix-darwin and Determinate Nix will fight over nix.conf.
+sh <(curl -L https://nixos.org/nix/install)
+
+# 2. Clone (needs a new shell so nix is on PATH)
+git clone https://github.com/k1-c/nix ~/dev/git/github.com/k1-c/nix
+cd ~/dev/git/github.com/k1-c/nix
+
+# 3. First switch (darwin-rebuild is not installed yet)
+sudo nix --extra-experimental-features 'nix-command flakes' \
+  run nix-darwin/nix-darwin-25.11#darwin-rebuild -- switch --flake .#mbp
+
+# Later
+sudo darwin-rebuild switch --flake .#mbp
+```
+
+- The first switch refuses to overwrite existing `/etc/zshrc`, `/etc/bashrc`, `/etc/nix/nix.conf`. Rename them to `*.before-nix-darwin` as the error says, then rerun.
+- home-manager refuses to overwrite existing dotfiles (`~/.zshrc`, `~/.config/nvim/init.lua`, `~/.claude/statusline.sh`, …). Move them aside, or set `home-manager.backupFileExtension`.
+- Homebrew stays in PATH; Nix-managed commands come first.
+
+---
+
 ## Updating
 
 ```sh
@@ -251,7 +286,7 @@ Caveats:
 
 ## CI
 
-GitHub Actions runs `nix flake check --no-build` on every push / PR / `workflow_dispatch` (`.github/workflows/check.yml`).
+GitHub Actions runs `nix flake check --no-build` on every push / PR / `workflow_dispatch` (`.github/workflows/check.yml`). `nix flake check` skips `darwinConfigurations`, so a separate macOS job evaluates `darwinConfigurations.mbp` (eval only).
 
 What it catches:
 
@@ -271,4 +306,5 @@ What it does **not** catch: actual builds (proprietary NVIDIA and friends are no
 | `nixpkgs`          | `NixOS/nixpkgs/nixos-25.11`                | main package set                            |
 | `nixpkgs-unstable` | `NixOS/nixpkgs/nixos-unstable`             | a few newer packages (gh, codex)            |
 | `home-manager`     | `nix-community/home-manager/release-25.11` | user-level configuration                    |
+| `nix-darwin`       | `nix-darwin/nix-darwin/nix-darwin-25.11`   | macOS system configuration (mbp)            |
 | `plasma-manager`   | `nix-community/plasma-manager`             | declarative KDE Plasma 6 home-manager module |

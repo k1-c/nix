@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   programs.zsh = {
@@ -42,8 +42,8 @@
       export GOPATH=$HOME/.go
       export PATH="$GOPATH/bin:$PATH"
 
-      # QT setup for nvim
-      export QT_QPA_PLATFORM=xcb
+      # QT setup for nvim (Linux のみ。macOS では Qt が xcb を持たない)
+      ${lib.optionalString pkgs.stdenv.isLinux "export QT_QPA_PLATFORM=xcb"}
 
       # Switch Local GitHub Repositories
       function ghq_peco {

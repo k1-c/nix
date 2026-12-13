@@ -21,6 +21,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # macOS (hosts/mbp) 用。home-manager と同じく 25.11 系に揃える。
+    nix-darwin = {
+      url = "github:nix-darwin/nix-darwin/nix-darwin-25.11";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     plasma-manager = {
       url = "github:nix-community/plasma-manager";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -68,7 +74,7 @@
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, nixpkgs-mise, nixpkgs-cosmic, home-manager, plasma-manager, nix-claude-code, herdr, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-unstable, nixpkgs-mise, nixpkgs-cosmic, home-manager, nix-darwin, plasma-manager, nix-claude-code, herdr, ... }@inputs:
     let
       mkHost = hostName: system:
         let
@@ -134,8 +140,40 @@
             }
           ];
         };
+
+      # macOS (nix-darwin) 用。home-manager は NixOS と同じ共通部分
+      # (home/k1nix/common.nix) を使い、Linux 専用のものは読まない。
+      # 1Password の overlay は linux_amd64 の prebuilt 直指定なので、ここでは当てない。
+      mkDarwinHost = hostName: system:
+        let
+          pkgs-unstable = import nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+          pkgs-mise = import nixpkgs-mise { inherit system; };
+        in
+        nix-darwin.lib.darwinSystem {
+          specialArgs = { inherit inputs pkgs-unstable; };
+          modules = [
+            ./hosts/${hostName}
+            home-manager.darwinModules.home-manager
+            {
+              home-manager.useGlobalPkgs = true;
+              home-manager.useUserPackages = true;
+              home-manager.extraSpecialArgs = { inherit inputs pkgs-unstable pkgs-mise; };
+              home-manager.users.k1nix = import ./home/k1nix/darwin.nix;
+              # Mac には Nix 以前の dotfiles が残っているので、衝突したら止めずに
+              # <file>.before-nix へ退避して進める (例: rustup が書いた ~/.zshenv)。
+              home-manager.backupFileExtension = "before-nix";
+            }
+          ];
+        };
     in
     {
+      darwinConfigurations = {
+        mbp = mkDarwinHost "mbp" "aarch64-darwin";
+      };
+
       nixosConfigurations = {
         insomnia = mkHost "insomnia" "x86_64-linux";
         dwarf    = mkHost "dwarf"    "x86_64-linux";
