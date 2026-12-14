@@ -102,9 +102,11 @@
   ])) ++ (with pkgs-unstable; [
     # nixos-25.11 の gh は古いため unstable を採用
     gh
-    # nixos-25.11 の codex が古いため unstable を採用 (最新版を取得)
-    codex
   ]) ++ [
+    # GPT-6.3 Astra を使うため、未マージの nixpkgs PR (codex 0.177.4) から取得する。
+    # 詳細と戻し方は flake.nix の nixpkgs-codex input のコメントを参照。
+    (import inputs.nixpkgs-codex { inherit (pkgs.stdenv.hostPlatform) system; }).codex
+  ] ++ [
     # herdr (AI エージェント・マルチプレクサ)。nixpkgs 未収録のため公式 flake から取得。
     inputs.herdr.packages.${pkgs.stdenv.hostPlatform.system}.default
   ] ++ [

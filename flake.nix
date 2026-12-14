@@ -9,6 +9,13 @@
     # (例: 2026.6.11) を持つため、mise だけこちらから取得して影響範囲を限定する。
     nixpkgs-mise.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
+    # codex 専用。GPT-6.3 Astra は codex 0.177.3 以降で使えるが、nixpkgs は
+    # master でも 0.175.0 止まり (2026-12-14 時点)。0.177.4 へ上げる PR
+    # https://github.com/NixOS/nixpkgs/pull/600896 の head を pin して codex だけ取る。
+    # PR がマージされ nixos-unstable に降りてきたら、この input を削って
+    # home/k1nix/packages.nix の codex を pkgs-unstable に戻す。
+    nixpkgs-codex.url = "github:NixOS/nixpkgs?ref=refs/pull/600896/head";
+
     # COSMIC 専用。Frosted Glass は COSMIC 1.3 で入った機能だが、nixpkgs
     # nixos-25.11 は cosmic 1.0.0、上の nixpkgs-unstable pin は 1.0.16、
     # 現 stable の nixos-26.05 でも 1.2.0 で未搭載。nixos-unstable だけが

@@ -235,6 +235,22 @@
         "url": "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst"
       }
     },
+    "nixpkgs-codex": {
+      "locked": {
+        "lastModified": 1797119385,
+        "narHash": "sha256-Tje6ie2YkeUUcIDJl2O5JDjgzACn8GeB7cL5dsCSQLk=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "f703eb9ad19fcbb93e8f4df754e84fd6f33a70be",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "refs/pull/600896/head",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-cosmic": {
       "locked": {
         "lastModified": 1792502884,
@@ -430,6 +446,7 @@
         "nix-claude-code": "nix-claude-code",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_5",
+        "nixpkgs-codex": "nixpkgs-codex",
         "nixpkgs-cosmic": "nixpkgs-cosmic",
         "nixpkgs-mise": "nixpkgs-mise",
         "nixpkgs-unstable": "nixpkgs-unstable",
