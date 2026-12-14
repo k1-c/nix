@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, pkgs-unstable, ... }:
 
 # mbp — MacBook Pro 13" (M1, 2020 / MacBookPro17,1)。nix-darwin で管理する macOS ホスト。
 #
@@ -35,6 +35,20 @@
   # /etc/zshrc に Nix の PATH を流し込む。ログインシェルは zsh (chsh -s /bin/zsh)。
   # fish は使わない (Homebrew の fish は /etc/fish を読まないので PATH も通らない)。
   programs.zsh.enable = true;
+
+  # 1Password。NixOS (modules/programs.nix) と同じく版の新しい unstable を使う。
+  # nix-darwin のモジュールは、アプリを /Applications/1Password.app へ rsync し、
+  # CLI を /usr/local/bin/op へコピーする。アプリとの連携 (生体認証でのアンロック) は
+  # op がこの場所にあるときだけ動く。アプリは読み取り専用で置かれるので自己更新はせず、
+  # 更新は flake の nixpkgs-unstable を上げて rebuild する。
+  programs._1password = {
+    enable = true;
+    package = pkgs-unstable._1password-cli;
+  };
+  programs._1password-gui = {
+    enable = true;
+    package = pkgs-unstable._1password-gui;
+  };
 
   # sudo を Touch ID で通す (/etc/pam.d/sudo_local。OS アップデートでも消えない)。
   security.pam.services.sudo_local.touchIdAuth = true;
